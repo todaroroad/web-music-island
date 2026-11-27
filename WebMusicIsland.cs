@@ -58,7 +58,23 @@ namespace WebMusicIsland
 
         public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
 
+        public const uint GW_OWNER = 4;
+
+        [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr dpiContext);
         [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+        [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr hWnd, uint uCmd);
+
+        public static void EnablePerMonitorDpiV2()
+        {
+            try
+            {
+                if (!SetProcessDpiAwarenessContext(new IntPtr(-4))) SetProcessDPIAware();
+            }
+            catch
+            {
+                try { SetProcessDPIAware(); } catch { }
+            }
+        }
         [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr hWnd, int nIndex);
         [DllImport("user32.dll")] public static extern int SetWindowLong(IntPtr hWnd, int nIndex, int dwNewLong);
         [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
@@ -733,7 +749,7 @@ namespace WebMusicIsland
             string a = NativeMethods.ToSimplifiedChinese((artist ?? "").Normalize(NormalizationForm.FormKC).Trim());
 
             t = Regex.Replace(t, @"\s*[-_–—]\s*(YouTube(\s*Music)?|哔哩哔哩|bilibili|Spotify|SoundCloud|汽水音乐|网易云音乐|QQ音乐).*$", "", RegexOptions.IgnoreCase);
-            t = Regex.Replace(t, @"\b(Official\s*(Music\s*)?Video|Official\s*Audio|Lyrics?\s*Video|Dynamic\s*Lyrics|PinyinLyrics|Vietsub|Nhạc\s*Hot\s*Tik\s*Tok|MV|4K|HD|Hi-Res|Hot\s*TikTok\s*\d*|TikTok\s*\d*)\b", " ", RegexOptions.IgnoreCase);
+            t = Regex.Replace(t, @"\b(Official\s*(Music\s*)?Video|Official\s*Audio|Lyrics?\s*Video|Dynamic\s*Lyrics|PinyinLyrics|Vietsub|Nhạc\s*Hot\s*Tik\s*Tok|MV|4K|HD|Hi-Res|Hot\s*Tik\s*Tok\s*\d*|Tik\s*Tok\s*\d*|Hot\s*TikTok\s*\d*|TikTok\s*\d*|Douyin\s*\d*|China\s*Remix)\b", " ", RegexOptions.IgnoreCase);
             t = t.Replace("♪", " ").Replace("♫", " ");
             a = Regex.Replace(a, @"\s*-\s*Topic$", "", RegexOptions.IgnoreCase).Trim();
 
@@ -800,6 +816,12 @@ namespace WebMusicIsland
                 }
                 string core = Regex.Replace(noBr, @"(?i)\s*(dj|remix|版|慢摇|弹鼓|卡点).*$", "").Trim();
                 add(core);
+                // Fallback for mashup titles like "莫问归期 X 辞九门回忆" or "明天过后 + 大眠"
+                if (Regex.IsMatch(core, @"\s+[xX×\+]\s+"))
+                {
+                    foreach (string subSong in Regex.Split(core, @"\s+[xX×\+]\s+"))
+                        add(subSong.Trim());
+                }
             }
 
             return list;
@@ -1065,16 +1087,30 @@ namespace WebMusicIsland
             _hitTestTimer.Tick += OnHitTestAndDragTick;
 
             Loaded += OnWindowLoaded;
+            Deactivated += OnWindowDeactivated;
             Closed += OnWindowClosed;
+        }
+
+        private void OnWindowDeactivated(object sender, EventArgs e)
+        {
+            if (_keyboardFocusEnabled)
+            {
+                SetKeyboardInputMode(false);
+                SendToUi(new Dictionary<string, object> { { "type", "windowDeactivated" } });
+            }
         }
 
         private void ApplyInitialPosition()
         {
-            var wa = SystemParameters.WorkArea;
             if (_settings.PosX.HasValue && _settings.PosY.HasValue)
             {
-                Left = Math.Max(wa.Left - 40, Math.Min(wa.Right - Width + 40, _settings.PosX.Value));
-                Top = Math.Max(wa.Top - 6, Math.Min(wa.Bottom - 60, _settings.PosY.Value));
+                // Support multi-monitor virtual desktop bounds (e.g. primary + secondary monitor)
+                double vx = SystemParameters.VirtualScreenLeft;
+                double vy = SystemParameters.VirtualScreenTop;
+                double vr = vx + SystemParameters.VirtualScreenWidth;
+                double vb = vy + SystemParameters.VirtualScreenHeight;
+                Left = Math.Max(vx - 40, Math.Min(vr - Width + 40, _settings.PosX.Value));
+                Top = Math.Max(vy - 6, Math.Min(vb - 60, _settings.PosY.Value));
             }
             else
             {
@@ -1235,8 +1271,7 @@ namespace WebMusicIsland
                 return;
             }
 
-            if (_keyboardFocusEnabled) return;
-
+            // Always maintain physical click-through outside the active island hit-box, even while search drawer is open
             bool inside = false;
             if (_hitW > 0 && _hitH > 0)
             {
@@ -1658,9 +1693,14 @@ namespace WebMusicIsland
                 NativeMethods.EnumWindows((hWnd, lParam) =>
                 {
                     if (!NativeMethods.IsWindowVisible(hWnd)) return true;
+                    if ((NativeMethods.GetWindowLong(hWnd, NativeMethods.GWL_EXSTYLE) & NativeMethods.WS_EX_TOOLWINDOW) != 0) return true;
+                    if (NativeMethods.GetWindow(hWnd, NativeMethods.GW_OWNER) != IntPtr.Zero) return true;
                     uint pid;
                     NativeMethods.GetWindowThreadProcessId(hWnd, out pid);
                     if (!pids.Contains(pid)) return true;
+
+                    NativeMethods.RECT rc;
+                    if (!NativeMethods.GetWindowRect(hWnd, out rc) || (rc.Right - rc.Left) < 240 || (rc.Bottom - rc.Top) < 160) return true;
 
                     var sb = new StringBuilder(512);
                     NativeMethods.GetWindowText(hWnd, sb, sb.Capacity);
@@ -1801,7 +1841,7 @@ namespace WebMusicIsland
         [STAThread]
         public static int Main(string[] args)
         {
-            NativeMethods.SetProcessDPIAware();
+            NativeMethods.EnablePerMonitorDpiV2();
             ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
 
             string baseDir = AppDomain.CurrentDomain.BaseDirectory;
