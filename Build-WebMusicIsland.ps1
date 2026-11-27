@@ -61,60 +61,71 @@ $CscExe = Join-Path $FwDir 'csc.exe'
 $WpfDir = Join-Path $FwDir 'WPF'
 
 # Resolve WinRT Metadata (.winmd) across Windows 10/11 Client and GitHub Actions Windows Server SDK
-$WinMdRefs = @()
+$WinMdFiles = @()
 $SysWinMd = 'C:\Windows\System32\WinMetadata'
 if ((Test-Path (Join-Path $SysWinMd 'Windows.Media.winmd')) -and
     (Test-Path (Join-Path $SysWinMd 'Windows.Foundation.winmd')) -and
     (Test-Path (Join-Path $SysWinMd 'Windows.Storage.winmd'))) {
-    $WinMdRefs = @(
-        "/r:`"$(Join-Path $SysWinMd 'Windows.Foundation.winmd')`"",
-        "/r:`"$(Join-Path $SysWinMd 'Windows.Media.winmd')`"",
-        "/r:`"$(Join-Path $SysWinMd 'Windows.Storage.winmd')`""
+    $WinMdFiles = @(
+        (Join-Path $SysWinMd 'Windows.Foundation.winmd'),
+        (Join-Path $SysWinMd 'Windows.Media.winmd'),
+        (Join-Path $SysWinMd 'Windows.Storage.winmd')
     )
 } else {
     $UnionHits = Get-ChildItem -Path 'C:\Program Files (x86)\Windows Kits\10\UnionMetadata\*\Windows.winmd' -ErrorAction SilentlyContinue |
         Sort-Object FullName -Descending
     if ($UnionHits -and $UnionHits.Count -gt 0) {
-        $WinMdRefs = @("/r:`"$($UnionHits[0].FullName)`"")
+        $WinMdFiles = @($UnionHits[0].FullName)
     } else {
         $ContractRoot = 'C:\Program Files (x86)\Windows Kits\10\References'
         $Univ = Get-ChildItem -Path $ContractRoot -Filter 'Windows.Foundation.UniversalApiContract.winmd' -Recurse -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Select-Object -First 1
         $Found = Get-ChildItem -Path $ContractRoot -Filter 'Windows.Foundation.FoundationContract.winmd' -Recurse -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Select-Object -First 1
         if ($Univ -and $Found) {
-            $WinMdRefs = @("/r:`"$($Found.FullName)`"", "/r:`"$($Univ.FullName)`"")
+            $WinMdFiles = @($Found.FullName, $Univ.FullName)
         } else {
             throw "Could not locate Windows WinRT metadata (.winmd) in System32\WinMetadata or Windows Kits\10."
         }
     }
 }
 
-$Refs = @(
-    "/r:`"$(Join-Path $WpfDir 'PresentationFramework.dll')`"",
-    "/r:`"$(Join-Path $WpfDir 'PresentationCore.dll')`"",
-    "/r:`"$(Join-Path $WpfDir 'WindowsBase.dll')`"",
-    "/r:`"$(Join-Path $FwDir 'System.Xaml.dll')`"",
-    "/r:`"$(Join-Path $FwDir 'System.Windows.Forms.dll')`"",
-    "/r:`"$(Join-Path $FwDir 'System.Drawing.dll')`"",
-    "/r:`"$(Join-Path $FwDir 'System.Web.Extensions.dll')`"",
-    "/r:`"$(Join-Path $FwDir 'System.Runtime.WindowsRuntime.dll')`"",
-    "/r:`"$(Join-Path $FwDir 'System.Runtime.dll')`"",
-    "/r:`"$(Join-Path $FwDir 'System.Threading.Tasks.dll')`"",
-    "/r:`"$(Join-Path $FwDir 'System.Runtime.InteropServices.WindowsRuntime.dll')`"",
-    "/r:`"$(Join-Path $BinDir 'Microsoft.Web.WebView2.Core.dll')`"",
-    "/r:`"$(Join-Path $BinDir 'Microsoft.Web.WebView2.Wpf.dll')`""
-) + $WinMdRefs
+$RefFiles = @(
+    (Join-Path $WpfDir 'PresentationFramework.dll'),
+    (Join-Path $WpfDir 'PresentationCore.dll'),
+    (Join-Path $WpfDir 'WindowsBase.dll'),
+    (Join-Path $FwDir 'System.Xaml.dll'),
+    (Join-Path $FwDir 'System.Windows.Forms.dll'),
+    (Join-Path $FwDir 'System.Drawing.dll'),
+    (Join-Path $FwDir 'System.Web.Extensions.dll'),
+    (Join-Path $FwDir 'System.Runtime.WindowsRuntime.dll'),
+    (Join-Path $FwDir 'System.Runtime.dll'),
+    (Join-Path $FwDir 'System.Threading.Tasks.dll'),
+    (Join-Path $FwDir 'System.Runtime.InteropServices.WindowsRuntime.dll'),
+    (Join-Path $BinDir 'Microsoft.Web.WebView2.Core.dll'),
+    (Join-Path $BinDir 'Microsoft.Web.WebView2.Wpf.dll')
+) + $WinMdFiles
 
-$CmdArgs = @(
+# Use a csc.exe response file (.rsp) so argument quoting is 100% identical across Windows PowerShell 5.1 and PowerShell 7 (pwsh)
+$RspLines = @(
     '/nologo',
     '/optimize+',
     '/platform:x64',
     '/target:winexe',
     "/out:`"$OutExe`""
-) + $Refs + @("`"$SrcCs`"")
+)
+foreach ($rf in $RefFiles) {
+    $RspLines += "/r:`"$rf`""
+}
+$RspLines += "`"$SrcCs`""
 
-Write-Host "Compiling WebMusicIsland.exe ..."
-& $CscExe $CmdArgs
-if ($LASTEXITCODE -ne 0) {
-    throw "csc.exe failed with exit code $LASTEXITCODE"
+$TmpRsp = Join-Path ([System.IO.Path]::GetTempPath()) ("wmi-csc-" + [Guid]::NewGuid().ToString('N') + ".rsp")
+try {
+    [System.IO.File]::WriteAllLines($TmpRsp, $RspLines, [System.Text.Encoding]::UTF8)
+    Write-Host "Compiling WebMusicIsland.exe ..."
+    & $CscExe "@$TmpRsp"
+    if ($LASTEXITCODE -ne 0) {
+        throw "csc.exe failed with exit code $LASTEXITCODE"
+    }
+} finally {
+    if (Test-Path $TmpRsp) { Remove-Item $TmpRsp -Force -ErrorAction SilentlyContinue }
 }
 Write-Host "Build succeeded: $OutExe"
