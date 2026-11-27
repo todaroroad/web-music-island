@@ -1,0 +1,1738 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Web Music Island</title>
+<style>
+  :root,
+  [data-theme="dark"] {
+    --surface-bg: rgba(14, 17, 24, 0.95);
+    --surface-elevated: rgba(255, 255, 255, 0.065);
+    --surface-hover: rgba(255, 255, 255, 0.115);
+    --surface-active: rgba(255, 255, 255, 0.165);
+    --border-outer: rgba(255, 255, 255, 0.13);
+    --border-highlight: rgba(255, 255, 255, 0.20);
+    --text-primary: #F8FAFC;
+    --text-secondary: #B0BCD0;
+    --text-muted: #8E9CB2;
+    --accent: #60A5FA;
+    --accent-soft: rgba(96, 165, 250, 0.16);
+    --match-green: #34D399;
+    --play-btn-bg: #F8FAFC;
+    --play-btn-fg: #0B0E14;
+    --track-rail: rgba(255, 255, 255, 0.15);
+    --track-fill: #F8FAFC;
+    --lyric-stage-bg: rgba(255, 255, 255, 0.045);
+    --input-bg: rgba(0, 0, 0, 0.32);
+    --shadow-pill:
+      0 10px 26px -6px rgba(0, 0, 0, 0.58),
+      inset 0 1px 0 var(--border-highlight);
+    --shadow-card:
+      0 18px 38px -10px rgba(0, 0, 0, 0.66),
+      inset 0 1px 0 var(--border-highlight);
+    --aura-alpha: 0.24;
+  }
+
+  [data-theme="light"] {
+    --surface-bg: rgba(249, 251, 253, 0.97);
+    --surface-elevated: rgba(15, 23, 42, 0.055);
+    --surface-hover: rgba(15, 23, 42, 0.095);
+    --surface-active: rgba(15, 23, 42, 0.14);
+    --border-outer: rgba(15, 23, 42, 0.12);
+    --border-highlight: rgba(255, 255, 255, 0.92);
+    --text-primary: #0F172A;
+    --text-secondary: #475569;
+    --text-muted: #55657A;
+    --accent: #2563EB;
+    --accent-soft: rgba(37, 99, 235, 0.12);
+    --match-green: #059669;
+    --play-btn-bg: #0F172A;
+    --play-btn-fg: #F8FAFC;
+    --track-rail: rgba(15, 23, 42, 0.14);
+    --track-fill: #0F172A;
+    --lyric-stage-bg: rgba(15, 23, 42, 0.04);
+    --input-bg: rgba(15, 23, 42, 0.055);
+    --shadow-pill:
+      0 10px 24px -6px rgba(15, 23, 42, 0.20),
+      inset 0 1px 0 var(--border-highlight);
+    --shadow-card:
+      0 18px 36px -10px rgba(15, 23, 42, 0.24),
+      inset 0 1px 0 var(--border-highlight);
+    --aura-alpha: 0.15;
+  }
+
+  [data-theme="vinyl"] {
+    --surface-bg: rgba(17, 18, 23, 0.96);
+    --surface-elevated: rgba(255, 248, 235, 0.065);
+    --surface-hover: rgba(255, 248, 235, 0.115);
+    --surface-active: rgba(255, 248, 235, 0.16);
+    --border-outer: rgba(226, 198, 150, 0.22);
+    --border-highlight: rgba(255, 238, 205, 0.24);
+    --text-primary: #FAF6F0;
+    --text-secondary: #C5BBA8;
+    --text-muted: #9E9483;
+    --accent: #F59E0B;
+    --accent-soft: rgba(245, 158, 11, 0.16);
+    --match-green: #34D399;
+    --play-btn-bg: #F59E0B;
+    --play-btn-fg: #12100B;
+    --track-rail: rgba(255, 244, 224, 0.15);
+    --track-fill: #FBBF24;
+    --lyric-stage-bg: rgba(255, 245, 225, 0.045);
+    --input-bg: rgba(0, 0, 0, 0.36);
+    --shadow-pill:
+      0 10px 26px -6px rgba(0, 0, 0, 0.65),
+      inset 0 1px 0 var(--border-highlight);
+    --shadow-card:
+      0 20px 40px -10px rgba(0, 0, 0, 0.72),
+      inset 0 1px 0 var(--border-highlight);
+    --aura-alpha: 0.20;
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  html, body {
+    width: 444px;
+    height: 368px;
+    overflow: hidden;
+    background: transparent !important;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI Variable Display", "PingFang SC", "Microsoft YaHei UI", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  .stage {
+    position: relative;
+    width: 444px;
+    height: 368px;
+    pointer-events: none;
+  }
+
+  /* =====================================================================
+     GPU-ONLY DUAL-SURFACE MORPH (Zero width/height animation = Locked 120fps)
+     ===================================================================== */
+  .compact-pill,
+  .expanded-card {
+    position: absolute;
+    top: 8px;
+    left: 50%;
+    background: var(--surface-bg);
+    border: 1px solid var(--border-outer);
+    color: var(--text-primary);
+    overflow: hidden;
+    transform-origin: top center;
+    will-change: transform, opacity;
+    contain: layout paint style;
+  }
+
+  /* 1. Compact Capsule Layer (314 x 50) */
+  .compact-pill {
+    width: 314px;
+    height: 50px;
+    margin-left: -157px;
+    border-radius: 25px;
+    box-shadow: var(--shadow-pill);
+    padding: 0 13px 0 8px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    cursor: grab;
+    opacity: 0;
+    transform: translate3d(0, -10px, 0) scale3d(0.95, 0.95, 1);
+    pointer-events: none;
+    transition:
+      transform 200ms cubic-bezier(0.23, 1, 0.32, 1),
+      opacity 160ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+
+  .stage.has-session:not(.is-expanded) .compact-pill {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale3d(1, 1, 1);
+    pointer-events: auto;
+  }
+
+  .stage.has-session.is-expanded .compact-pill {
+    opacity: 0;
+    transform: translate3d(0, 4px, 0) scale3d(1.12, 1.18, 1);
+    pointer-events: none;
+  }
+
+  /* 2. Expanded Card Layer (412 x 258, or 344 when Lyric Search Drawer open) */
+  .expanded-card {
+    width: 412px;
+    height: 258px;
+    margin-left: -206px;
+    border-radius: 24px;
+    box-shadow: var(--shadow-card);
+    padding: 14px 16px 13px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 9px;
+    cursor: grab;
+    opacity: 0;
+    transform: translate3d(0, -6px, 0) scale3d(0.86, 0.72, 1);
+    pointer-events: none;
+    transition:
+      transform 210ms cubic-bezier(0.23, 1, 0.32, 1),
+      opacity 165ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+
+  .expanded-card.search-open {
+    height: 344px;
+  }
+
+  .stage.has-session.is-expanded .expanded-card {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale3d(1, 1, 1);
+    pointer-events: auto;
+  }
+
+  .compact-pill:active,
+  .expanded-card:active {
+    cursor: grabbing;
+  }
+
+  /* Zero-blur GPU-friendly Ambient Aura */
+  .aura {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    background: radial-gradient(
+      circle at 18% 20%,
+      var(--aura-rgb, rgba(96, 165, 250, 0.25)) 0%,
+      transparent 68%
+    );
+    opacity: var(--aura-alpha);
+  }
+
+  .compact-pill > *:not(.aura),
+  .expanded-card > *:not(.aura) {
+    position: relative;
+    z-index: 1;
+  }
+
+  /* Compact Capsule Contents */
+  .mini-disc-wrap {
+    position: relative;
+    width: 34px;
+    height: 34px;
+    flex-shrink: 0;
+    border-radius: 10px;
+    overflow: hidden;
+    background: var(--surface-elevated);
+  }
+
+  [data-theme="vinyl"] .mini-disc-wrap {
+    border-radius: 50%;
+  }
+
+  .mini-cover {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    will-change: transform;
+  }
+
+  [data-theme="vinyl"] .stage.is-playing .mini-cover {
+    animation: spinDisc 14s linear infinite;
+  }
+
+  .mini-disc-hole {
+    display: none;
+  }
+
+  [data-theme="vinyl"] .mini-disc-hole {
+    display: block;
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 7px;
+    height: 7px;
+    transform: translate(-50%, -50%);
+    border-radius: 50%;
+    background: #121318;
+    border: 1.5px solid rgba(255, 255, 255, 0.55);
+  }
+
+  .compact-text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 1px;
+  }
+
+  .compact-title {
+    font-size: 12.5px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    line-height: 1.24;
+    color: var(--text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .compact-sub {
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1.24;
+    color: var(--text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    transition: opacity 140ms ease;
+  }
+
+  /* GPU-Only Equalizer Bars (scaleY instead of height!) */
+  .eq-bars {
+    width: 18px;
+    height: 15px;
+    display: flex;
+    align-items: stretch;
+    justify-content: space-between;
+    gap: 2.5px;
+    flex-shrink: 0;
+  }
+
+  .eq-bar {
+    width: 3px;
+    height: 100%;
+    border-radius: 2px;
+    background: var(--accent);
+    transform-origin: bottom center;
+    transform: scaleY(0.26);
+    opacity: 0.55;
+    will-change: transform;
+    transition: transform 160ms ease-out, opacity 160ms ease;
+  }
+
+  .stage.is-playing:not(.is-expanded) .eq-bar {
+    opacity: 1;
+    animation: eqScale 0.85s ease-in-out infinite alternate;
+  }
+  .stage.is-playing:not(.is-expanded) .eq-bar:nth-child(1) { animation-duration: 0.68s; }
+  .stage.is-playing:not(.is-expanded) .eq-bar:nth-child(2) { animation-duration: 0.94s; animation-delay: 0.15s; }
+  .stage.is-playing:not(.is-expanded) .eq-bar:nth-child(3) { animation-duration: 0.62s; animation-delay: 0.28s; }
+  .stage.is-playing:not(.is-expanded) .eq-bar:nth-child(4) { animation-duration: 0.84s; animation-delay: 0.08s; }
+
+  @keyframes eqScale {
+    0% { transform: scaleY(0.24); }
+    100% { transform: scaleY(1); }
+  }
+
+  @keyframes spinDisc {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+  }
+
+  /* Expanded Card Header */
+  .exp-header {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    min-width: 0;
+  }
+
+  .artwork-deck {
+    position: relative;
+    width: 56px;
+    height: 56px;
+    flex-shrink: 0;
+  }
+
+  .cover-frame {
+    width: 56px;
+    height: 56px;
+    border-radius: 13px;
+    overflow: hidden;
+    background: var(--surface-elevated);
+    border: 1px solid var(--border-outer);
+    position: relative;
+    will-change: transform;
+  }
+
+  .cover-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  .cover-fallback {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-muted);
+  }
+
+  [data-theme="vinyl"] .cover-frame {
+    border-radius: 50%;
+    padding: 10px;
+    background: repeating-radial-gradient(circle at center, #15161c 0px, #15161c 2px, #22242e 2.6px, #15161c 3.4px);
+    border: 1.5px solid rgba(255, 238, 205, 0.22);
+  }
+
+  [data-theme="vinyl"] .stage.is-playing.is-expanded .cover-frame {
+    animation: spinDisc 11s linear infinite;
+  }
+
+  [data-theme="vinyl"] .cover-img {
+    border-radius: 50%;
+  }
+
+  .tonearm {
+    display: none;
+  }
+
+  [data-theme="vinyl"] .tonearm {
+    display: block;
+    position: absolute;
+    top: -3px;
+    right: -7px;
+    width: 23px;
+    height: 42px;
+    pointer-events: none;
+    transform-origin: 18px 6px;
+    transform: rotate(-8deg);
+    transition: transform 220ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+
+  [data-theme="vinyl"] .stage.is-playing .tonearm {
+    transform: rotate(15deg);
+  }
+
+  .meta-col {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  .title-line {
+    font-size: 14px;
+    font-weight: 650;
+    letter-spacing: -0.012em;
+    line-height: 1.24;
+    color: var(--text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .artist-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .source-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 6px;
+    border-radius: 999px;
+    font-size: 10px;
+    font-weight: 600;
+    background: var(--surface-elevated);
+    color: var(--text-secondary);
+    border: 1px solid var(--border-outer);
+    flex-shrink: 0;
+  }
+
+  .artist-line {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .top-actions {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    flex-shrink: 0;
+  }
+
+  .icon-btn {
+    appearance: none;
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: transform 110ms ease-out, background-color 130ms ease, color 130ms ease;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .icon-btn:hover {
+      background: var(--surface-hover);
+      color: var(--text-primary);
+    }
+  }
+
+  .icon-btn:active {
+    transform: scale(0.93);
+    background: var(--surface-active);
+  }
+
+  .icon-btn.active {
+    color: var(--accent);
+    background: var(--accent-soft);
+  }
+
+  .icon-btn:focus-visible,
+  .ctrl-btn:focus-visible,
+  .play-btn:focus-visible,
+  .mini-chip-btn:focus-visible,
+  .search-input:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+
+  /* Lyrics Stage + Offset Micro-Controls */
+  .lyrics-stage {
+    height: 54px;
+    border-radius: 12px;
+    background: var(--lyric-stage-bg);
+    border: 1px solid var(--border-outer);
+    padding: 6px 11px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    overflow: hidden;
+    cursor: pointer;
+    position: relative;
+  }
+
+  .lyrics-lines {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2.5px;
+  }
+
+  .lyric-cur {
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.3;
+    color: var(--text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    transition: opacity 130ms ease, transform 150ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+
+  .lyric-next {
+    font-size: 11.5px;
+    font-weight: 450;
+    line-height: 1.26;
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .lyrics-stage.empty-clickable .lyric-cur {
+    color: var(--accent);
+  }
+
+  .lyric-tools {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    flex-shrink: 0;
+    opacity: 0;
+    transition: opacity 130ms ease;
+  }
+
+  .lyrics-stage:hover .lyric-tools,
+  .lyrics-stage.empty-clickable .lyric-tools {
+    opacity: 1;
+  }
+
+  .mini-chip-btn {
+    appearance: none;
+    border: 1px solid var(--border-outer);
+    background: var(--surface-elevated);
+    color: var(--text-secondary);
+    padding: 2px 6px;
+    border-radius: 6px;
+    font-size: 10px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+    transition: transform 100ms ease-out, background-color 120ms ease, color 120ms ease;
+  }
+
+  .mini-chip-btn:hover {
+    background: var(--surface-hover);
+    color: var(--text-primary);
+  }
+
+  .mini-chip-btn:active {
+    transform: scale(0.94);
+  }
+
+  .mini-chip-btn.accent {
+    color: var(--accent);
+    border-color: var(--accent-soft);
+    background: var(--accent-soft);
+  }
+
+  /* Inline Online Lyric Search & Sync Panel */
+  .search-drawer {
+    display: none;
+    flex-direction: column;
+    gap: 6px;
+    height: 140px;
+    border-radius: 12px;
+    background: var(--lyric-stage-bg);
+    border: 1px solid var(--border-outer);
+    padding: 7px 9px;
+    cursor: default;
+  }
+
+  .expanded-card.search-open .lyrics-stage {
+    display: none;
+  }
+
+  .expanded-card.search-open .search-drawer {
+    display: flex;
+  }
+
+  .search-bar {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .search-input {
+    flex: 1;
+    min-width: 0;
+    height: 26px;
+    padding: 0 9px;
+    border-radius: 7px;
+    border: 1px solid var(--border-outer);
+    background: var(--input-bg);
+    color: var(--text-primary);
+    font-size: 12px;
+    font-family: inherit;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+
+  .search-results {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding-right: 2px;
+  }
+
+  .search-results::-webkit-scrollbar {
+    width: 4px;
+  }
+  .search-results::-webkit-scrollbar-thumb {
+    background: var(--track-rail);
+    border-radius: 4px;
+  }
+
+  .cand-row {
+    appearance: none;
+    border: none;
+    background: transparent;
+    color: var(--text-primary);
+    width: 100%;
+    text-align: left;
+    padding: 4.5px 7px;
+    border-radius: 7px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    cursor: pointer;
+    transition: background-color 110ms ease;
+  }
+
+  .cand-row:hover {
+    background: var(--surface-hover);
+  }
+
+  .cand-main {
+    flex: 1;
+    min-width: 0;
+    font-size: 11.5px;
+    font-weight: 550;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .cand-meta {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 10px;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-muted);
+    flex-shrink: 0;
+  }
+
+  .cand-dur.match {
+    color: var(--match-green);
+    font-weight: 650;
+  }
+
+  .cand-src {
+    padding: 0.5px 4.5px;
+    border-radius: 4px;
+    background: var(--surface-elevated);
+    border: 1px solid var(--border-outer);
+  }
+
+  .search-empty {
+    font-size: 11.5px;
+    color: var(--text-muted);
+    text-align: center;
+    padding-top: 26px;
+  }
+
+  /* GPU-Only Progress Bar (scaleX instead of width!) */
+  .timeline-wrap {
+    padding: 1px 0;
+  }
+
+  .progress-hit {
+    height: 15px;
+    display: flex;
+    align-items: center;
+    cursor: pointer;
+    position: relative;
+    touch-action: none;
+  }
+
+  .progress-rail {
+    width: 100%;
+    height: 4.5px;
+    border-radius: 999px;
+    background: var(--track-rail);
+    overflow: hidden;
+    position: relative;
+  }
+
+  .progress-fill {
+    width: 100%;
+    height: 100%;
+    border-radius: 999px;
+    background: var(--track-fill);
+    transform-origin: left center;
+    transform: scaleX(0);
+    will-change: transform;
+  }
+
+  /* Footer Transport & Volume */
+  .footer-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .time-readout {
+    font-size: 11px;
+    font-weight: 550;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-muted);
+    min-width: 78px;
+  }
+
+  .transport-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .ctrl-btn {
+    appearance: none;
+    border: none;
+    background: transparent;
+    color: var(--text-primary);
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: transform 110ms ease-out, background-color 130ms ease;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .ctrl-btn:hover { background: var(--surface-hover); }
+  }
+  .ctrl-btn:active { transform: scale(0.92); }
+
+  .play-btn {
+    appearance: none;
+    border: none;
+    background: var(--play-btn-bg);
+    color: var(--play-btn-fg);
+    width: 37px;
+    height: 37px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: transform 110ms ease-out;
+  }
+  .play-btn:active { transform: scale(0.92); }
+
+  .vol-group {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 98px;
+    justify-content: flex-end;
+  }
+
+  .vol-hit {
+    width: 54px;
+    height: 18px;
+    display: flex;
+    align-items: center;
+    cursor: pointer;
+    touch-action: none;
+  }
+
+  .vol-rail {
+    width: 100%;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--track-rail);
+    overflow: hidden;
+  }
+
+  .vol-fill {
+    width: 100%;
+    height: 100%;
+    background: var(--text-secondary);
+    transform-origin: left center;
+    transform: scaleX(0.4);
+    will-change: transform;
+  }
+
+  .vol-pct {
+    font-size: 10.5px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-muted);
+    width: 28px;
+    text-align: right;
+  }
+
+  /* Inline Volume / Offset HUD */
+  .hud-pill {
+    position: absolute;
+    top: 16px;
+    left: 50%;
+    transform: translate3d(-50%, -6px, 0) scale3d(0.95, 0.95, 1);
+    padding: 4px 11px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.95);
+    color: #F8FAFC;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    font-size: 11px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+    opacity: 0;
+    z-index: 30;
+    will-change: transform, opacity;
+    transition: opacity 130ms ease-out, transform 150ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+
+  .hud-pill.show {
+    opacity: 1;
+    transform: translate3d(-50%, 0, 0) scale3d(1, 1, 1);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .compact-pill, .expanded-card, .tonearm {
+      transition: opacity 140ms ease !important;
+    }
+    .mini-cover, .cover-frame, .eq-bar {
+      animation: none !important;
+    }
+  }
+</style>
+</head>
+<body>
+  <div id="stage" class="stage">
+    <div id="hudPill" class="hud-pill" aria-live="polite">音量 40%</div>
+
+    <!-- 1. Compact Capsule Surface -->
+    <div id="compactPill" class="compact-pill" role="region" aria-label="网页音乐灵动岛胶囊">
+      <div class="aura"></div>
+      <div class="mini-disc-wrap">
+        <img id="miniCover" class="mini-cover" alt="" style="display:none;" />
+        <div id="miniFallback" class="cover-fallback">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M9 18V5l12-2v13"></path>
+            <circle cx="6" cy="18" r="3"></circle>
+            <circle cx="18" cy="16" r="3"></circle>
+          </svg>
+        </div>
+        <div class="mini-disc-hole"></div>
+      </div>
+      <div class="compact-text">
+        <span id="compactTitle" class="compact-title">等待网页播放音乐</span>
+        <span id="compactSub" class="compact-sub">—</span>
+      </div>
+      <div class="eq-bars" aria-hidden="true">
+        <span class="eq-bar"></span>
+        <span class="eq-bar"></span>
+        <span class="eq-bar"></span>
+        <span class="eq-bar"></span>
+      </div>
+    </div>
+
+    <!-- 2. Expanded Island Deck Surface -->
+    <div id="expandedCard" class="expanded-card" role="region" aria-label="网页音乐控制面板">
+      <div class="aura"></div>
+
+      <div class="exp-header">
+        <div class="artwork-deck">
+          <div class="cover-frame">
+            <img id="expCover" class="cover-img" alt="专辑封面" style="display:none;" />
+            <div id="expFallback" class="cover-fallback">
+              <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M9 18V5l12-2v13"></path>
+                <circle cx="6" cy="18" r="3"></circle>
+                <circle cx="18" cy="16" r="3"></circle>
+              </svg>
+            </div>
+          </div>
+          <svg class="tonearm" viewBox="0 0 28 48" fill="none" aria-hidden="true">
+            <circle cx="20" cy="7" r="5" fill="#2A2D37" stroke="#CBD5E1" stroke-width="1.3"/>
+            <path d="M20 7 L16 32 Q15 38 9 42" stroke="#E2E8F0" stroke-width="2.2" stroke-linecap="round"/>
+            <rect x="5" y="40" width="7" height="4.5" rx="1.2" transform="rotate(-28 8.5 42.2)" fill="#F59E0B"/>
+          </svg>
+        </div>
+
+        <div class="meta-col">
+          <div id="expTitle" class="title-line">未在播放</div>
+          <div class="artist-row">
+            <span id="sourceBadge" class="source-badge">Web</span>
+            <span id="expArtist" class="artist-line">—</span>
+          </div>
+        </div>
+
+        <div class="top-actions">
+          <button id="btnSearchLyric" class="icon-btn" type="button" title="在线搜索并同步歌词（支持酷狗 / 网易云 / LRCLIB）" aria-label="在线搜索歌词">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="7"></circle>
+              <path d="m21 21-4.3-4.3"></path>
+              <path d="M9 9h4"></path>
+              <path d="M9 12h3"></path>
+            </svg>
+          </button>
+          <button id="btnBrowser" class="icon-btn" type="button" title="跳回播放音乐的浏览器窗口" aria-label="跳回浏览器窗口">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M15 3h6v6"></path>
+              <path d="M10 14 21 3"></path>
+              <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
+            </svg>
+          </button>
+          <button id="btnTheme" class="icon-btn" type="button" title="切换主题（液态暗黑 / 冰晶浅色 / 黑胶唱机）" aria-label="切换主题">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="13.5" cy="6.5" r=".5" fill="currentColor"></circle>
+              <circle cx="17.5" cy="10.5" r=".5" fill="currentColor"></circle>
+              <circle cx="8.5" cy="7.5" r=".5" fill="currentColor"></circle>
+              <circle cx="6.5" cy="12.5" r=".5" fill="currentColor"></circle>
+              <path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"></path>
+            </svg>
+          </button>
+          <button id="btnPin" class="icon-btn" type="button" title="固定展开面板" aria-label="固定展开面板" aria-pressed="false">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="12" y1="17" x2="12" y2="22"></line>
+              <path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z"></path>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Dual-Line Synced Lyrics Stage -->
+      <div id="lyricsStage" class="lyrics-stage" title="点击歌词跳至对应时间；无歌词时点击可直接在线搜词">
+        <div class="lyrics-lines">
+          <div id="lyricCur" class="lyric-cur">正在匹配同步歌词…</div>
+          <div id="lyricNext" class="lyric-next">支持酷狗 / 网易云 / LRCLIB 自动与手动搜词同步</div>
+        </div>
+        <div class="lyric-tools">
+          <button id="btnOffsetBack" class="mini-chip-btn" type="button" title="歌词延后 0.5 秒（慢半拍时点）">-0.5s</button>
+          <button id="btnOffsetFwd" class="mini-chip-btn" type="button" title="歌词提前 0.5 秒（快半拍时点）">+0.5s</button>
+          <button id="btnOpenSearchInline" class="mini-chip-btn accent" type="button" title="手动在线搜索更换歌词">搜词</button>
+        </div>
+      </div>
+
+      <!-- Inline Online Lyric Search Drawer -->
+      <div id="searchDrawer" class="search-drawer">
+        <div class="search-bar">
+          <input id="searchInput" class="search-input" type="text" placeholder="输入歌名 / 歌手在线搜词…" spellcheck="false" />
+          <button id="btnDoSearch" class="mini-chip-btn accent" type="button" style="height:26px;padding:0 9px;">搜索</button>
+          <button id="btnCloseSearch" class="mini-chip-btn" type="button" style="height:26px;padding:0 7px;">返回</button>
+        </div>
+        <div id="searchResults" class="search-results">
+          <div class="search-empty">输入关键词检索酷狗 · 网易云 · LRCLIB 同步歌词</div>
+        </div>
+      </div>
+
+      <!-- Scrubbable Progress Bar -->
+      <div class="timeline-wrap">
+        <div id="progressHit" class="progress-hit" role="slider" aria-label="播放进度" tabindex="0">
+          <div class="progress-rail">
+            <div id="progressFill" class="progress-fill"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Footer Controls -->
+      <div class="footer-bar">
+        <div id="timeReadout" class="time-readout">0:00 / 0:00</div>
+
+        <div class="transport-group">
+          <button id="btnPrev" class="ctrl-btn" type="button" title="上一首" aria-label="上一首">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M6 6a1 1 0 0 1 1 1v10a1 1 0 1 1-2 0V7a1 1 0 0 1 1-1zm11.4 11.8L9.6 12.8a1 1 0 0 1 0-1.6l7.8-5A1 1 0 0 1 19 7v10a1 1 0 0 1-1.6.8z"/>
+            </svg>
+          </button>
+          <button id="btnPlayPause" class="play-btn" type="button" title="播放 / 暂停" aria-label="播放或暂停">
+            <svg id="iconPlay" width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M8 5.14v13.72a1 1 0 0 0 1.55.83l10.5-6.86a1 1 0 0 0 0-1.66L9.55 4.31A1 1 0 0 0 8 5.14z"/>
+            </svg>
+            <svg id="iconPause" width="17" height="17" viewBox="0 0 24 24" fill="currentColor" style="display:none;" aria-hidden="true">
+              <rect x="6" y="5" width="4" height="14" rx="1.4"/>
+              <rect x="14" y="5" width="4" height="14" rx="1.4"/>
+            </svg>
+          </button>
+          <button id="btnNext" class="ctrl-btn" type="button" title="下一首" aria-label="下一首">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M18 6a1 1 0 0 1 1 1v10a1 1 0 1 1-2 0V7a1 1 0 0 1 1-1zM6.6 17.8l7.8-5a1 1 0 0 0 0-1.6l-7.8-5A1 1 0 0 0 5 7v10a1 1 0 0 0 1.6.8z"/>
+            </svg>
+          </button>
+        </div>
+
+        <div class="vol-group">
+          <button id="btnMute" class="icon-btn" type="button" title="静音 / 取消静音" aria-label="静音切换" style="width:24px;height:24px;">
+            <svg id="iconVolOn" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+              <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+              <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+            </svg>
+            <svg id="iconVolOff" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="display:none;" aria-hidden="true">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+              <line x1="23" y1="9" x2="17" y2="15"></line>
+              <line x1="17" y1="9" x2="23" y2="15"></line>
+            </svg>
+          </button>
+          <div id="volHit" class="vol-hit" title="拖拽或滚轮调节音量">
+            <div class="vol-rail">
+              <div id="volFill" class="vol-fill"></div>
+            </div>
+          </div>
+          <span id="volPct" class="vol-pct">40%</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+(() => {
+  const THEMES = ['dark', 'light', 'vinyl'];
+  const stage = document.getElementById('stage');
+  const compactPill = document.getElementById('compactPill');
+  const expandedCard = document.getElementById('expandedCard');
+  const hudPill = document.getElementById('hudPill');
+
+  const miniCover = document.getElementById('miniCover');
+  const miniFallback = document.getElementById('miniFallback');
+  const compactTitle = document.getElementById('compactTitle');
+  const compactSub = document.getElementById('compactSub');
+
+  const expCover = document.getElementById('expCover');
+  const expFallback = document.getElementById('expFallback');
+  const expTitle = document.getElementById('expTitle');
+  const expArtist = document.getElementById('expArtist');
+  const sourceBadge = document.getElementById('sourceBadge');
+
+  const btnSearchLyric = document.getElementById('btnSearchLyric');
+  const btnBrowser = document.getElementById('btnBrowser');
+  const btnTheme = document.getElementById('btnTheme');
+  const btnPin = document.getElementById('btnPin');
+
+  const lyricsStage = document.getElementById('lyricsStage');
+  const lyricCur = document.getElementById('lyricCur');
+  const lyricNext = document.getElementById('lyricNext');
+  const btnOffsetBack = document.getElementById('btnOffsetBack');
+  const btnOffsetFwd = document.getElementById('btnOffsetFwd');
+  const btnOpenSearchInline = document.getElementById('btnOpenSearchInline');
+
+  const searchDrawer = document.getElementById('searchDrawer');
+  const searchInput = document.getElementById('searchInput');
+  const btnDoSearch = document.getElementById('btnDoSearch');
+  const btnCloseSearch = document.getElementById('btnCloseSearch');
+  const searchResults = document.getElementById('searchResults');
+
+  const progressHit = document.getElementById('progressHit');
+  const progressFill = document.getElementById('progressFill');
+  const timeReadout = document.getElementById('timeReadout');
+
+  const btnPrev = document.getElementById('btnPrev');
+  const btnPlayPause = document.getElementById('btnPlayPause');
+  const btnNext = document.getElementById('btnNext');
+  const iconPlay = document.getElementById('iconPlay');
+  const iconPause = document.getElementById('iconPause');
+
+  const btnMute = document.getElementById('btnMute');
+  const iconVolOn = document.getElementById('iconVolOn');
+  const iconVolOff = document.getElementById('iconVolOff');
+  const volHit = document.getElementById('volHit');
+  const volFill = document.getElementById('volFill');
+  const volPct = document.getElementById('volPct');
+
+  const state = {
+    hasSession: false,
+    playing: false,
+    title: '',
+    artist: '',
+    suggestedQuery: '',
+    sourceApp: 'Web',
+    trackKey: '',
+    coverDataUrl: '',
+    basePos: 0,
+    basePerf: performance.now(),
+    duration: 0,
+    volume: 40,
+    muted: false,
+    theme: 'dark',
+    pinned: false,
+    hovered: false,
+    searchOpen: false,
+    scrubbing: false,
+    scrubPos: 0,
+    volDragging: false,
+    lyrics: [],
+    lyricOffset: 0, // seconds (+ advances lyrics earlier, - delays lyrics)
+    lyricStatus: 'idle',
+    activeLyricIdx: -1,
+    lastRenderedSec: -1,
+    lastHitKey: '',
+  };
+
+  let collapseTimer = null;
+  let hudTimer = null;
+
+  function postHost(msg) {
+    if (window.chrome && window.chrome.webview) {
+      window.chrome.webview.postMessage(msg);
+    }
+  }
+
+  function showHud(text) {
+    hudPill.textContent = text;
+    hudPill.classList.add('show');
+    if (hudTimer) clearTimeout(hudTimer);
+    hudTimer = setTimeout(() => hudPill.classList.remove('show'), 1050);
+  }
+
+  function fmtTime(sec) {
+    if (!Number.isFinite(sec) || sec < 0) sec = 0;
+    const s = Math.floor(sec);
+    const m = Math.floor(s / 60);
+    const r = s % 60;
+    return m + ':' + (r < 10 ? '0' + r : r);
+  }
+
+  function isExpanded() {
+    return state.hasSession && (state.pinned || state.hovered || state.searchOpen || state.scrubbing || state.volDragging);
+  }
+
+  function reportHitBox() {
+    let x = 0, y = 0, w = 0, h = 0;
+    if (state.hasSession) {
+      const exp = isExpanded();
+      w = exp ? 418 : 320;
+      h = exp ? (state.searchOpen ? 352 : 266) : 58;
+      x = Math.round((444 - w) / 2);
+      y = 5;
+    }
+    const key = `${x},${y},${w},${h}`;
+    if (key === state.lastHitKey) return;
+    state.lastHitKey = key;
+    postHost({ type: 'hitRect', x, y, w, h });
+  }
+
+  function syncUiState() {
+    const exp = isExpanded();
+    stage.classList.toggle('has-session', state.hasSession);
+    stage.classList.toggle('is-expanded', exp);
+    stage.classList.toggle('is-playing', state.hasSession && state.playing);
+    expandedCard.classList.toggle('search-open', state.searchOpen);
+    btnPin.classList.toggle('active', state.pinned);
+    btnSearchLyric.classList.toggle('active', state.searchOpen);
+    btnPin.setAttribute('aria-pressed', state.pinned ? 'true' : 'false');
+    reportHitBox();
+  }
+
+  function applyTheme(theme, persist) {
+    if (!THEMES.includes(theme)) theme = 'dark';
+    state.theme = theme;
+    document.documentElement.setAttribute('data-theme', theme);
+    if (persist) {
+      postHost({ type: 'savePrefs', theme: state.theme, pinned: state.pinned });
+    }
+  }
+
+  function extractDominantAura(dataUrl) {
+    if (!dataUrl) {
+      document.documentElement.style.setProperty('--aura-rgb', 'rgba(96, 165, 250, 0.30)');
+      return;
+    }
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const c = document.createElement('canvas');
+        c.width = 8;
+        c.height = 8;
+        const ctx = c.getContext('2d');
+        ctx.drawImage(img, 0, 0, 8, 8);
+        const d = ctx.getImageData(0, 0, 8, 8).data;
+        let r = 0, g = 0, b = 0, cnt = 0;
+        for (let i = 0; i < d.length; i += 4) {
+          const lum = (d[i] + d[i+1] + d[i+2]) / 3;
+          if (lum > 24 && lum < 235) {
+            r += d[i]; g += d[i+1]; b += d[i+2]; cnt++;
+          }
+        }
+        if (cnt > 0) {
+          document.documentElement.style.setProperty(
+            '--aura-rgb',
+            `rgba(${Math.round(r/cnt)}, ${Math.round(g/cnt)}, ${Math.round(b/cnt)}, 0.42)`
+          );
+        }
+      } catch {}
+    };
+    img.src = dataUrl;
+  }
+
+  function renderVolume(withHud) {
+    const pct = state.muted ? 0 : Math.max(0, Math.min(100, Math.round(state.volume)));
+    volFill.style.transform = `scaleX(${(pct / 100).toFixed(3)})`;
+    volPct.textContent = state.muted ? '静音' : (pct + '%');
+    iconVolOn.style.display = state.muted || pct === 0 ? 'none' : 'block';
+    iconVolOff.style.display = state.muted || pct === 0 ? 'block' : 'none';
+    if (withHud) showHud(state.muted ? '已静音' : ('音量 ' + pct + '%'));
+  }
+
+  function currentLivePosition() {
+    if (state.scrubbing) return state.scrubPos;
+    let pos = state.basePos;
+    if (state.playing) {
+      pos += (performance.now() - state.basePerf) / 1000;
+    }
+    if (state.duration > 0) {
+      pos = Math.max(0, Math.min(state.duration, pos));
+    }
+    return Math.max(0, pos);
+  }
+
+  function updateLyricsDisplay(pos) {
+    if (!state.lyrics || state.lyrics.length === 0) {
+      lyricsStage.classList.toggle('empty-clickable', state.lyricStatus === 'empty');
+      const topTxt = state.lyricStatus === 'loading'
+        ? '正在检索酷狗 · 网易云 · LRCLIB 歌词…'
+        : '未自动匹配歌词 · 点击此处在线搜索并同步';
+      const subTxt = state.artist || '支持手动搜词、选版本与 ±0.5s 轴对齐';
+      if (lyricCur.textContent !== topTxt) lyricCur.textContent = topTxt;
+      if (lyricNext.textContent !== subTxt) lyricNext.textContent = subTxt;
+      const cSub = state.artist || state.sourceApp;
+      if (compactSub.textContent !== cSub) compactSub.textContent = cSub;
+      return;
+    }
+
+    lyricsStage.classList.remove('empty-clickable');
+    const effectivePos = pos + state.lyricOffset + 0.10;
+    let idx = -1;
+    for (let i = 0; i < state.lyrics.length; i++) {
+      if (effectivePos >= state.lyrics[i].t) idx = i;
+      else break;
+    }
+    if (idx < 0) idx = 0;
+
+    if (idx !== state.activeLyricIdx) {
+      state.activeLyricIdx = idx;
+      const curItem = state.lyrics[idx];
+      const nextItem = state.lyrics[idx + 1];
+      const curText = curItem.text || '♪';
+      const nextText = curItem.sub ? curItem.sub : (nextItem ? nextItem.text : '—');
+      lyricCur.textContent = curText;
+      lyricNext.textContent = nextText;
+      compactSub.textContent = curText;
+    }
+  }
+
+  // Ultra-lightweight rAF loop: ZERO layout mutations, throttled DOM text updates!
+  function tickFrame() {
+    if (state.hasSession && (state.playing || state.scrubbing)) {
+      const pos = currentLivePosition();
+      updateLyricsDisplay(pos);
+
+      if (isExpanded()) {
+        const dur = state.duration > 0 ? state.duration : 0;
+        const ratio = dur > 0 ? Math.max(0, Math.min(1, pos / dur)) : 0;
+        progressFill.style.transform = `scaleX(${ratio.toFixed(4)})`;
+
+        const wholeSec = Math.floor(pos);
+        if (wholeSec !== state.lastRenderedSec || state.scrubbing) {
+          state.lastRenderedSec = wholeSec;
+          timeReadout.textContent = fmtTime(pos) + ' / ' + (dur > 0 ? fmtTime(dur) : '--:--');
+        }
+      }
+    }
+    requestAnimationFrame(tickFrame);
+  }
+
+  function refreshStaticTimeline() {
+    const pos = currentLivePosition();
+    const dur = state.duration > 0 ? state.duration : 0;
+    const ratio = dur > 0 ? Math.max(0, Math.min(1, pos / dur)) : 0;
+    progressFill.style.transform = `scaleX(${ratio.toFixed(4)})`;
+    timeReadout.textContent = fmtTime(pos) + ' / ' + (dur > 0 ? fmtTime(dur) : '--:--');
+    updateLyricsDisplay(pos);
+  }
+
+  // Hover Handling across both surfaces
+  function onEnterSurface() {
+    if (collapseTimer) {
+      clearTimeout(collapseTimer);
+      collapseTimer = null;
+    }
+    if (!state.hovered) {
+      state.hovered = true;
+      refreshStaticTimeline();
+      syncUiState();
+    }
+  }
+
+  function onLeaveSurface() {
+    if (state.scrubbing || state.volDragging || state.searchOpen) return;
+    if (collapseTimer) clearTimeout(collapseTimer);
+    collapseTimer = setTimeout(() => {
+      state.hovered = false;
+      syncUiState();
+    }, 200);
+  }
+
+  compactPill.addEventListener('pointerenter', onEnterSurface);
+  expandedCard.addEventListener('pointerenter', onEnterSurface);
+  compactPill.addEventListener('pointerleave', onLeaveSurface);
+  expandedCard.addEventListener('pointerleave', onLeaveSurface);
+
+  // Native 1:1 Dragging on non-interactive surfaces
+  let dragCandidate = null;
+  function onSurfacePointerDown(e) {
+    if (e.button !== 0) return;
+    if (e.target.closest('button, input, .progress-hit, .vol-hit, .lyrics-stage, .search-drawer')) return;
+    dragCandidate = { x: e.screenX, y: e.screenY };
+  }
+  compactPill.addEventListener('pointerdown', onSurfacePointerDown);
+  expandedCard.addEventListener('pointerdown', onSurfacePointerDown);
+
+  window.addEventListener('pointermove', (e) => {
+    if (!dragCandidate) return;
+    if (Math.hypot(e.screenX - dragCandidate.x, e.screenY - dragCandidate.y) >= 5) {
+      dragCandidate = null;
+      postHost({ type: 'startDrag' });
+    }
+  });
+  window.addEventListener('pointerup', () => { dragCandidate = null; });
+
+  // Online Lyric Search Drawer Logic
+  function openSearchDrawer() {
+    state.searchOpen = true;
+    syncUiState();
+    postHost({ type: 'setKeyboardFocus', focus: true });
+    const defaultQ = state.suggestedQuery || state.title || '';
+    if (!searchInput.value || searchInput.dataset.forTrack !== state.trackKey) {
+      searchInput.value = defaultQ;
+      searchInput.dataset.forTrack = state.trackKey;
+      triggerManualSearch();
+    }
+    setTimeout(() => {
+      searchInput.focus();
+      searchInput.select();
+    }, 40);
+  }
+
+  function closeSearchDrawer() {
+    if (!state.searchOpen) return;
+    state.searchOpen = false;
+    searchInput.blur();
+    postHost({ type: 'setKeyboardFocus', focus: false });
+    syncUiState();
+  }
+
+  function triggerManualSearch() {
+    const q = searchInput.value.trim();
+    if (!q) return;
+    searchResults.innerHTML = '<div class="search-empty">正在检索酷狗 · 网易云 · LRCLIB…</div>';
+    postHost({
+      type: 'searchLyrics',
+      query: q,
+      duration: state.duration,
+      trackKey: state.trackKey
+    });
+  }
+
+  btnSearchLyric.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (state.searchOpen) closeSearchDrawer();
+    else openSearchDrawer();
+  });
+
+  btnOpenSearchInline.addEventListener('click', (e) => {
+    e.stopPropagation();
+    openSearchDrawer();
+  });
+
+  btnDoSearch.addEventListener('click', (e) => {
+    e.stopPropagation();
+    triggerManualSearch();
+  });
+
+  btnCloseSearch.addEventListener('click', (e) => {
+    e.stopPropagation();
+    closeSearchDrawer();
+  });
+
+  searchInput.addEventListener('keydown', (e) => {
+    e.stopPropagation();
+    if (e.key === 'Enter') triggerManualSearch();
+    else if (e.key === 'Escape') closeSearchDrawer();
+  });
+
+  // Lyric Offset Adjustment (-0.5s / +0.5s)
+  function adjustLyricOffset(delta) {
+    state.lyricOffset = Math.round((state.lyricOffset + delta) * 10) / 10;
+    state.activeLyricIdx = -1;
+    updateLyricsDisplay(currentLivePosition());
+    const sign = state.lyricOffset > 0 ? '+' : '';
+    showHud(`歌词偏移 ${sign}${state.lyricOffset.toFixed(1)}s`);
+    postHost({ type: 'saveLyricOffset', trackKey: state.trackKey, offset: state.lyricOffset });
+  }
+
+  btnOffsetBack.addEventListener('click', (e) => {
+    e.stopPropagation();
+    adjustLyricOffset(-0.5);
+  });
+
+  btnOffsetFwd.addEventListener('click', (e) => {
+    e.stopPropagation();
+    adjustLyricOffset(0.5);
+  });
+
+  // Click Lyrics Stage: open search if empty, else seek to line
+  lyricsStage.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (e.target.closest('button')) return;
+    if (!state.lyrics || state.lyrics.length === 0) {
+      openSearchDrawer();
+      return;
+    }
+    if (state.activeLyricIdx < 0) return;
+    const rect = lyricsStage.getBoundingClientRect();
+    const clickLower = (e.clientY - rect.top) > rect.height * 0.55;
+    const targetIdx = clickLower && state.lyrics[state.activeLyricIdx + 1]
+      ? state.activeLyricIdx + 1
+      : state.activeLyricIdx;
+    const targetSec = Math.max(0, state.lyrics[targetIdx].t - state.lyricOffset);
+    state.basePos = targetSec;
+    state.basePerf = performance.now();
+    refreshStaticTimeline();
+    postHost({ type: 'seek', seconds: targetSec });
+  });
+
+  // Transport Controls
+  btnPlayPause.addEventListener('click', (e) => {
+    e.stopPropagation();
+    state.playing = !state.playing;
+    state.basePos = currentLivePosition();
+    state.basePerf = performance.now();
+    iconPlay.style.display = state.playing ? 'none' : 'block';
+    iconPause.style.display = state.playing ? 'block' : 'none';
+    syncUiState();
+    postHost({ type: 'playPause' });
+  });
+
+  btnPrev.addEventListener('click', (e) => { e.stopPropagation(); postHost({ type: 'prev' }); });
+  btnNext.addEventListener('click', (e) => { e.stopPropagation(); postHost({ type: 'next' }); });
+  btnBrowser.addEventListener('click', (e) => { e.stopPropagation(); postHost({ type: 'jumpToBrowser' }); });
+
+  btnTheme.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const next = THEMES[(THEMES.indexOf(state.theme) + 1) % THEMES.length];
+    applyTheme(next, true);
+  });
+
+  btnPin.addEventListener('click', (e) => {
+    e.stopPropagation();
+    state.pinned = !state.pinned;
+    syncUiState();
+    postHost({ type: 'savePrefs', theme: state.theme, pinned: state.pinned });
+  });
+
+  // Progress Scrubbing
+  function calcProgressSec(clientX) {
+    const rect = progressHit.getBoundingClientRect();
+    const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+    return ratio * (state.duration > 0 ? state.duration : 0);
+  }
+
+  progressHit.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || state.duration <= 0) return;
+    e.stopPropagation();
+    progressHit.setPointerCapture(e.pointerId);
+    state.scrubbing = true;
+    state.scrubPos = calcProgressSec(e.clientX);
+    refreshStaticTimeline();
+  });
+
+  progressHit.addEventListener('pointermove', (e) => {
+    if (!state.scrubbing) return;
+    state.scrubPos = calcProgressSec(e.clientX);
+    refreshStaticTimeline();
+  });
+
+  function endScrub() {
+    if (!state.scrubbing) return;
+    const target = state.scrubPos;
+    state.scrubbing = false;
+    state.basePos = target;
+    state.basePerf = performance.now();
+    postHost({ type: 'seek', seconds: target });
+    syncUiState();
+  }
+  progressHit.addEventListener('pointerup', endScrub);
+  progressHit.addEventListener('pointercancel', endScrub);
+
+  // Volume Control & Wheel
+  btnMute.addEventListener('click', (e) => {
+    e.stopPropagation();
+    state.muted = !state.muted;
+    renderVolume(true);
+    postHost({ type: 'toggleMute' });
+  });
+
+  function applyVolFromPointer(clientX) {
+    const rect = volHit.getBoundingClientRect();
+    const pct = Math.round(Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width))) * 100);
+    state.volume = pct;
+    if (pct > 0) state.muted = false;
+    renderVolume(true);
+    postHost({ type: 'setVolume', percent: pct });
+  }
+
+  volHit.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    volHit.setPointerCapture(e.pointerId);
+    state.volDragging = true;
+    applyVolFromPointer(e.clientX);
+  });
+  volHit.addEventListener('pointermove', (e) => {
+    if (state.volDragging) applyVolFromPointer(e.clientX);
+  });
+  const endVolDrag = () => {
+    if (!state.volDragging) return;
+    state.volDragging = false;
+    syncUiState();
+  };
+  volHit.addEventListener('pointerup', endVolDrag);
+  volHit.addEventListener('pointercancel', endVolDrag);
+
+  function onWheelVolume(e) {
+    if (e.target.closest('.search-results')) return; // let candidate list scroll naturally!
+    e.preventDefault();
+    const delta = e.deltaY < 0 ? 2 : -2;
+    state.volume = Math.max(0, Math.min(100, state.volume + delta));
+    if (delta > 0 && state.muted) state.muted = false;
+    renderVolume(true);
+    postHost({ type: 'volumeDelta', delta });
+  }
+  compactPill.addEventListener('wheel', onWheelVolume, { passive: false });
+  expandedCard.addEventListener('wheel', onWheelVolume, { passive: false });
+
+  function renderSearchCandidates(candidates) {
+    searchResults.innerHTML = '';
+    if (!Array.isArray(candidates) || candidates.length === 0) {
+      searchResults.innerHTML = '<div class="search-empty">未找到匹配歌词，请精简歌名再试</div>';
+      return;
+    }
+    for (const c of candidates) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'cand-row';
+
+      const main = document.createElement('span');
+      main.className = 'cand-main';
+      main.textContent = c.artist ? `${c.title} · ${c.artist}` : c.title;
+
+      const meta = document.createElement('span');
+      meta.className = 'cand-meta';
+
+      const durSpan = document.createElement('span');
+      const durSec = Number(c.duration) || 0;
+      const isCloseMatch = state.duration > 10 && durSec > 10 && Math.abs(state.duration - durSec) <= 6;
+      durSpan.className = 'cand-dur' + (isCloseMatch ? ' match' : '');
+      durSpan.textContent = durSec > 0 ? fmtTime(durSec) : '--:--';
+
+      const srcSpan = document.createElement('span');
+      srcSpan.className = 'cand-src';
+      srcSpan.textContent = c.sourceLabel || c.source;
+
+      meta.appendChild(durSpan);
+      meta.appendChild(srcSpan);
+      btn.appendChild(main);
+      btn.appendChild(meta);
+
+      btn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        showHud('正在加载并同步所选歌词…');
+        postHost({
+          type: 'applyLyricCandidate',
+          trackKey: state.trackKey,
+          candidate: c
+        });
+        closeSearchDrawer();
+      });
+
+      searchResults.appendChild(btn);
+    }
+  }
+
+  // Host Messages
+  if (window.chrome && window.chrome.webview) {
+    window.chrome.webview.addEventListener('message', (ev) => {
+      const data = typeof ev.data === 'string' ? JSON.parse(ev.data) : ev.data;
+      if (!data) return;
+
+      if (data.type === 'prefs') {
+        if (data.theme) applyTheme(data.theme, false);
+        if (typeof data.pinned === 'boolean') state.pinned = data.pinned;
+        syncUiState();
+      } else if (data.type === 'media') {
+        const prevTrackKey = state.trackKey;
+        state.hasSession = !!data.hasSession;
+        state.playing = !!data.playing;
+        state.title = data.title || '网页音频播放中';
+        state.artist = data.artist || '';
+        state.suggestedQuery = data.suggestedQuery || state.title;
+        state.sourceApp = data.sourceLabel || 'Web';
+        state.trackKey = data.trackKey || '';
+        state.duration = Number(data.duration) || 0;
+
+        if (!state.scrubbing) {
+          state.basePos = Number(data.position) || 0;
+          state.basePerf = performance.now();
+        }
+
+        if (typeof data.volume === 'number' && !state.volDragging) {
+          state.volume = data.volume;
+          state.muted = !!data.muted;
+          renderVolume(false);
+        }
+
+        compactTitle.textContent = state.title;
+        expTitle.textContent = state.title;
+        expArtist.textContent = state.artist || '网页在线音频';
+        sourceBadge.textContent = state.sourceApp;
+
+        iconPlay.style.display = state.playing ? 'none' : 'block';
+        iconPause.style.display = state.playing ? 'block' : 'none';
+
+        if (data.coverDataUrl !== undefined && data.coverDataUrl !== state.coverDataUrl) {
+          state.coverDataUrl = data.coverDataUrl || '';
+          if (state.coverDataUrl) {
+            miniCover.src = state.coverDataUrl;
+            miniCover.style.display = 'block';
+            miniFallback.style.display = 'none';
+            expCover.src = state.coverDataUrl;
+            expCover.style.display = 'block';
+            expFallback.style.display = 'none';
+            extractDominantAura(state.coverDataUrl);
+          } else {
+            miniCover.style.display = 'none';
+            miniFallback.style.display = 'flex';
+            expCover.style.display = 'none';
+            expFallback.style.display = 'flex';
+            extractDominantAura('');
+          }
+        }
+
+        if (state.trackKey !== prevTrackKey) {
+          state.lyrics = [];
+          state.lyricOffset = 0;
+          state.activeLyricIdx = -1;
+          state.lyricStatus = state.hasSession ? 'loading' : 'idle';
+          if (state.searchOpen) closeSearchDrawer();
+        }
+
+        refreshStaticTimeline();
+        syncUiState();
+      } else if (data.type === 'lyrics') {
+        if (data.trackKey === state.trackKey) {
+          state.lyrics = Array.isArray(data.lines) ? data.lines : [];
+          state.lyricOffset = Number(data.offset) || 0;
+          state.lyricStatus = state.lyrics.length > 0 ? 'ready' : 'empty';
+          state.activeLyricIdx = -1;
+          refreshStaticTimeline();
+        }
+      } else if (data.type === 'searchResults') {
+        renderSearchCandidates(data.candidates || []);
+      }
+    });
+  }
+
+  postHost({ type: 'uiReady' });
+  requestAnimationFrame(tickFrame);
+})();
+</script>
+</body>
+</html>

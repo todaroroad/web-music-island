@@ -1,0 +1,115 @@
+name: Build & Cloud Release
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*'
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Optional tag name to publish as a GitHub Release (e.g. v2.0.0). Leave empty for build artifact only.'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-package:
+    name: Build Windows x64 Portable Package
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Compile WebMusicIsland.exe (x64)
+        shell: pwsh
+        run: |
+          ./Build-WebMusicIsland.ps1
+
+      - name: Assemble portable ZIP & SHA256 checksums
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $stageDir = Join-Path $env:RUNNER_TEMP 'WebMusicIsland-Portable'
+          $distDir  = Join-Path $PWD 'dist'
+          New-Item -ItemType Directory -Path $stageDir -Force | Out-Null
+          New-Item -ItemType Directory -Path $distDir  -Force | Out-Null
+
+          # Flat portable layout: double-click WebMusicIsland.exe directly after unzipping
+          Copy-Item -Path 'bin\WebMusicIsland.exe' -Destination $stageDir -Force
+          Copy-Item -Path 'bin\*.dll'              -Destination $stageDir -Force
+          Copy-Item -Path 'ui'                     -Destination (Join-Path $stageDir 'ui') -Recurse -Force
+          Copy-Item -Path 'Manage-WebMusicIsland.ps1' -Destination $stageDir -Force
+          Copy-Item -Path 'Start-WebMusicIsland.vbs'  -Destination $stageDir -Force
+          Copy-Item -Path 'README.md'                 -Destination $stageDir -Force
+          Copy-Item -Path 'LICENSE'                   -Destination $stageDir -Force
+
+          $zipLatest = Join-Path $distDir 'WebMusicIsland-win-x64.zip'
+          Compress-Archive -Path (Join-Path $stageDir '*') -DestinationPath $zipLatest -Force
+
+          $tag = ''
+          if ($env:GITHUB_REF_TYPE -eq 'tag') {
+              $tag = $env:GITHUB_REF_NAME
+          } elseif ('${{ inputs.release_tag }}' -ne '') {
+              $tag = '${{ inputs.release_tag }}'
+          }
+
+          $hashLines = @()
+          $h1 = (Get-FileHash -Path $zipLatest -Algorithm SHA256).Hash.ToLowerInvariant()
+          $hashLines += "$h1  WebMusicIsland-win-x64.zip"
+
+          if ($tag -ne '') {
+              $zipVersioned = Join-Path $distDir "WebMusicIsland-$tag-win-x64.zip"
+              Copy-Item -Path $zipLatest -Destination $zipVersioned -Force
+              $h2 = (Get-FileHash -Path $zipVersioned -Algorithm SHA256).Hash.ToLowerInvariant()
+              $hashLines += "$h2  WebMusicIsland-$tag-win-x64.zip"
+          }
+
+          $sumFile = Join-Path $distDir 'SHA256SUMS.txt'
+          [System.IO.File]::WriteAllLines($sumFile, $hashLines, (New-Object System.Text.UTF8Encoding($false)))
+
+          Write-Host "Packaged artifacts:"
+          Get-ChildItem $distDir | Format-Table Name, Length -AutoSize
+
+      - name: Upload CI build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: WebMusicIsland-win-x64
+          path: |
+            dist/WebMusicIsland-win-x64.zip
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.release_tag != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REL_TAG: ${{ github.ref_type == 'tag' && github.ref_name || inputs.release_tag }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $notes = @(
+            "## Web Music Island $env:REL_TAG (Windows 10 / 11 x64 免编译便携版)",
+            "",
+            "- **即下即用**：下载下方 `WebMusicIsland-win-x64.zip` 解压后，直接双击 `WebMusicIsland.exe` 即可运行（托盘右键可开启开机静默自启）。",
+            "- **120fps 满帧双层 GPU 合成**：纯 `transform` + `opacity` 灵动岛胶囊/卡片过渡，独立后台线程 SMTC 轮询 + 原生 `SetWindowPos` 像素拖拽。",
+            "- **三引擎自动与手动同步歌词**：内置繁转简清洗，支持 **酷狗音乐 + 网易云音乐 + LRCLIB** 自动匹配、面板内手动搜词换源及 `±0.5s` 时间轴偏移记忆。"
+          ) -join "`n"
+          $notesFile = Join-Path $env:RUNNER_TEMP 'release-notes.md'
+          [System.IO.File]::WriteAllText($notesFile, $notes, (New-Object System.Text.UTF8Encoding($false)))
+
+          $assets = Get-ChildItem -Path 'dist\*' | ForEach-Object { $_.FullName }
+          gh release view $env:REL_TAG 2>$null | Out-Null
+          if ($LASTEXITCODE -eq 0) {
+              gh release upload $env:REL_TAG @assets --clobber
+              gh release edit $env:REL_TAG --notes-file $notesFile
+          } else {
+              gh release create $env:REL_TAG @assets --title "Web Music Island $env:REL_TAG" --notes-file $notesFile
+          }
